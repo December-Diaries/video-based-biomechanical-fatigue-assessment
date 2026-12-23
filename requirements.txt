@@ -1,0 +1,9 @@
+# Tested on Python 3.12 (Linux). mediapipe is pinned to 0.10.21 — the version
+# used by the original project — because newer releases removed the legacy
+# mp.solutions.pose API this pipeline is built on.
+mediapipe==0.10.21
+opencv-python-headless==4.11.0.86
+numpy==1.26.4
+pandas==2.3.1
+scipy==1.16.0
+matplotlib==3.10.3

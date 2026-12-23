@@ -1,0 +1,45 @@
+metric,value
+Video,pull up_1.mp4
+FPS,29.97002997002997
+Duration_sec,17.517500000000002
+Movement_Duration_sec,15.982633333333332
+NumFrames,526
+Reps_Detected,7
+Left Elbow Mean Angle,150.5080044151063
+Left Elbow Min Angle,98.27547224123276
+Left Elbow Max Angle,179.5161312338999
+Left Elbow RoM,81.24065899266714
+Right Elbow Mean Angle,148.25350242788983
+Right Elbow Min Angle,93.24095539840712
+Right Elbow Max Angle,178.97903426685244
+Right Elbow RoM,85.73807886844531
+Left Shoulder Mean Angle,115.72934867221622
+Left Shoulder Min Angle,16.70570863532949
+Left Shoulder Max Angle,176.098859401377
+Left Shoulder RoM,159.3931507660475
+Right Shoulder Mean Angle,116.35012904553767
+Right Shoulder Min Angle,13.397794946979074
+Right Shoulder Max Angle,177.43453582538666
+Right Shoulder RoM,164.03674087840758
+Left Shoulder Mean Velocity,0.004911092530265447
+Left Shoulder Max Velocity,0.5729206774108058
+Left Shoulder Std Velocity,0.2353734757514119
+Left Shoulder Mean Accel,0.00011657215558535601
+Left Shoulder Max Accel,3.4031871506379403
+Left Shoulder Std Accel,1.0937260517169234
+Left Shoulder Mean Jerk,-0.003993945715739524
+Left Shoulder Max Jerk,31.924713713093162
+Left Shoulder Std Jerk,8.209520154774381
+Left Shoulder Arc Length (Y vel),24.2995072972901
+Right Shoulder Mean Velocity,0.005099724705531455
+Right Shoulder Max Velocity,0.5252991909906095
+Right Shoulder Std Velocity,0.22771049484398176
+Right Shoulder Mean Accel,0.001244929246671158
+Right Shoulder Max Accel,3.347721608787435
+Right Shoulder Std Accel,1.016328432464189
+Right Shoulder Mean Jerk,-0.002511512882784344
+Right Shoulder Max Jerk,21.078281733013874
+Right Shoulder Std Jerk,6.337878473802777
+Right Shoulder Arc Length (Y vel),23.659203296978184
+Shoulder RoM Asymmetry,4.643590112360073
+Elbow RoM Asymmetry,4.497419875778178
