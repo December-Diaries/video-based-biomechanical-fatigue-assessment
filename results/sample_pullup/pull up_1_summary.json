@@ -77,6 +77,23 @@
     ]
   ],
   "reps_detected": 8,
+  "fatigue": {
+    "threshold_pct": 50,
+    "baseline_reps": 2,
+    "consecutive_reps": 2,
+    "full_scale_relative_change": {
+      "rom_drop": 0.12,
+      "vel_drop": 0.2,
+      "jerk_rise": 0.8,
+      "dur_rise": 0.2
+    },
+    "final_rep": 8,
+    "final_score_pct": 56.4,
+    "onset_rep": 7,
+    "onset_score_pct": 57.4,
+    "status": "fatigue_reached",
+    "message": "FATIGUE REACHED at rep 7 of 8 (fatigue score 57% >= 50%, sustained over 2 consecutive reps)."
+  },
   "overall": {
     "Video": "pull up_1.mp4",
     "FPS": 29.97002997002997,

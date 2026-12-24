@@ -47,6 +47,23 @@
     ]
   ],
   "reps_detected": 3,
+  "fatigue": {
+    "threshold_pct": 50,
+    "baseline_reps": 2,
+    "consecutive_reps": 2,
+    "full_scale_relative_change": {
+      "rom_drop": 0.12,
+      "vel_drop": 0.2,
+      "jerk_rise": 0.8,
+      "dur_rise": 0.2
+    },
+    "final_rep": 3,
+    "final_score_pct": 5.3,
+    "onset_rep": null,
+    "onset_score_pct": null,
+    "status": "no_fatigue",
+    "message": "No fatigue detected (no 2 consecutive reps at or above 50%)."
+  },
   "overall": {
     "Video": "shoulder press_3.MOV",
     "FPS": 29.973508262898953,

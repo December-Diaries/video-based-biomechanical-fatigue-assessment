@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from . import plots as plots_mod
+from .fatigue import DEFAULT_THRESHOLD, assess_fatigue
 from .filtering import apply_filters
 from .kinematics import add_angles, add_kinematics
 from .metrics import overall_metrics, per_rep_metrics
@@ -17,7 +18,8 @@ from .segmentation import movement_window, rep_boundaries, rep_segments
 
 
 def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
-                  min_detection_confidence=0.5, min_tracking_confidence=0.5) -> dict:
+                  min_detection_confidence=0.5, min_tracking_confidence=0.5,
+                  fatigue_threshold: float = DEFAULT_THRESHOLD) -> dict:
     video_path = Path(video_path)
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -48,8 +50,9 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
     move_times = (float(df["time_s"].iloc[move_start]), float(df["time_s"].iloc[move_end]))
     rep_times = [float(df["time_s"].iloc[b]) for b in rep_extrema]
 
-    # Stage 6: metrics
+    # Stage 6: metrics + fatigue threshold
     per_rep = per_rep_metrics(df, rep_windows)
+    per_rep, fatigue = assess_fatigue(per_rep, threshold=fatigue_threshold)
     overall = overall_metrics(df, video_path.name, fps, n_reps, move_start, move_end)
     df.to_csv(out_dir / f"{stem}_kinematics.csv", index=False)
     per_rep.to_csv(out_dir / f"{stem}_per_rep.csv", index=False)
@@ -72,6 +75,7 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
         "rep_extrema_times_s": [round(t, 3) for t in rep_times],
         "rep_windows_frames": [[int(df["frame"].iloc[s]), int(df["frame"].iloc[e])] for s, e in rep_windows],
         "reps_detected": n_reps,
+        "fatigue": fatigue,
         "overall": {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in overall.items()},
     }
     (out_dir / f"{stem}_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -95,4 +99,5 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
           f"pose in {detected_fraction:.0%} of frames, "
           f"{n_reps} rep(s) detected, "
           f"movement {move_times[0]:.2f}-{move_times[1]:.2f}s -> {out_dir}")
+    print(f"  {fatigue['message']}")
     return summary

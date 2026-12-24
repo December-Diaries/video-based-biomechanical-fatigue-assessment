@@ -42,6 +42,8 @@ def main(argv=None) -> int:
     ap.add_argument("--no-plots", action="store_true", help="skip PNG plots")
     ap.add_argument("--min-detection-confidence", type=float, default=0.5)
     ap.add_argument("--min-tracking-confidence", type=float, default=0.5)
+    ap.add_argument("--fatigue-threshold", type=float, default=0.5,
+                    help="fatigue score threshold 0-1 (default 0.5 = 50/100)")
     args = ap.parse_args(argv)
 
     videos = collect_videos(args.inputs)
@@ -55,7 +57,8 @@ def main(argv=None) -> int:
             summaries.append(analyze_video(
                 video, out, fps_override=args.fps, make_plots=not args.no_plots,
                 min_detection_confidence=args.min_detection_confidence,
-                min_tracking_confidence=args.min_tracking_confidence))
+                min_tracking_confidence=args.min_tracking_confidence,
+                fatigue_threshold=args.fatigue_threshold))
         except Exception as exc:  # keep batch going, report at the end
             print(f"FAILED {video}: {exc}", file=sys.stderr)
             failures.append({"video": video.name, "error": str(exc)})
@@ -64,7 +67,10 @@ def main(argv=None) -> int:
         rows = []
         for s in summaries:
             row = {"Video": s["video"], "FPS": s["fps"], "NumFrames": s["frames_total"],
-                   "Duration_sec": s["duration_s"], "Reps_Detected": s["reps_detected"]}
+                   "Duration_sec": s["duration_s"], "Reps_Detected": s["reps_detected"],
+                   "Fatigue_Status": s["fatigue"]["status"],
+                   "Fatigue_Onset_Rep": s["fatigue"]["onset_rep"],
+                   "Final_Fatigue_Score": s["fatigue"]["final_score_pct"]}
             for k in ("Left Elbow RoM", "Right Elbow RoM", "Left Shoulder RoM", "Right Shoulder RoM",
                       "Left Shoulder Arc Length (Y vel)", "Right Shoulder Arc Length (Y vel)",
                       "Left Shoulder Max Velocity", "Right Shoulder Max Velocity",

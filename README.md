@@ -46,8 +46,50 @@ Authors: Ananya M, Sivaprakash S.
 5. **Metrics** (`biomech/metrics.py`) — per-rep angle mean/min/max/RoM,
    velocity/acceleration/jerk statistics, arc lengths and asymmetries;
    whole-video summary matching the report's Table 4.1 layout.
-6. **Plots** (`biomech/plots.py`) — FFT spectrum, PSD, filtered landmark Y,
+6. **Fatigue threshold** (`biomech/fatigue.py`) — per-rep 0–100 fatigue
+   score vs the person's own first two reps + a sustained-exceedance rule
+   that declares when fatigue is reached (see below).
+7. **Plots** (`biomech/plots.py`) — FFT spectrum, PSD, filtered landmark Y,
    displacement with rep markers, per-shoulder kinematics & jerk, joint angles.
+
+## Fatigue threshold
+
+`biomech/fatigue.py` scores every rep 0–100 relative to the median of the
+first two reps (baseline), averaging four normalised indicators:
+
+| Indicator | Ratio (rep / baseline) | Full-scale change (component = 1) |
+|---|---|---|
+| ROM drop | mean of 4 joint RoMs | −12% |
+| Velocity drop | mean max shoulder velocity | −20% |
+| Jerk rise | mean std jerk | +80% |
+| Duration rise | rep duration | +20% |
+
+Component scores are clipped to 0–1 and averaged ×100. **Fatigue is declared
+when the score is ≥ 50 on two consecutive reps** — the first of that run is
+the fatigue onset rep. This persistence rule prevents one noisy rep from
+triggering the alert; it was chosen because the project data is noisy (e.g.
+`pull up_14.mp4` has one mid-set ROM spike, `shoulder press_1.MOV` drops for
+several reps then partially recovers on the last). If only the final rep
+scores ≥ 50 the result is "possible fatigue on final rep"; fewer than 3 reps
+gives "insufficient reps".
+
+Results on the sample clips we have:
+
+| Clip | Reps | Outcome |
+|---|---|---|
+| `pull up_1.mp4` | 8 | **Fatigue reached at rep 7** (57%) |
+| `shoulder press_13.mp4` | 5 | **Fatigue reached at rep 3** (61%) |
+| `shoulder press_1.MOV` | 7 | No sustained trigger (isolated rep 6 = 50%, drops after) |
+| `pull up_14.mp4` | 5 | Possible fatigue on final rep 5 (51%) |
+| `pull up_20.mp4` | 4 | No fatigue (peak 13%) |
+| `shoulder press_3.MOV` | 3 | No fatigue (peak 31%) |
+| `pull up_12.mp4` | 2 | Insufficient reps |
+
+The threshold is adjustable: `--fatigue-threshold 0.45` on the CLI (default
+0.5). This is a heuristic calibrated on a small unlabelled dataset — treat
+50 as a starting operating point, not a clinical cutoff. The message and
+per-rep scores are printed to the terminal and written to
+`<stem>_summary.json`, `<stem>_per_rep.csv` and `batch_summary.csv`.
 
 > **Units note:** MediaPipe coordinates are normalised to the image
 > (0–1), so velocities/accelerations/jerk are in *normalised units/sⁿ*
@@ -70,6 +112,7 @@ python run_analysis.py "path/to/pull up_3.mp4"
 python run_analysis.py "path/to/pull Up" --output-dir results/pullups
 python run_analysis.py a.mp4 b.mp4 --output-dir results --no-plots
 python run_analysis.py video.mp4 --fps 30   # override container fps if wrong
+python run_analysis.py video.mp4 --fatigue-threshold 0.45  # default 0.5
 ```
 
 ### Outputs (per video, in `--output-dir`)
@@ -78,9 +121,9 @@ python run_analysis.py video.mp4 --fps 30   # override container fps if wrong
 |---|---|
 | `<stem>_landmarks.csv` | Raw 33-landmark xyz + visibility per frame |
 | `<stem>_kinematics.csv` | Filtered landmarks, disp/vel/acc/jerk, joint angles |
-| `<stem>_per_rep.csv` | One row per rep: durations, angle stats/RoM, vel/acc/jerk stats, arc length, asymmetry |
+| `<stem>_per_rep.csv` | One row per rep: durations, angle stats/RoM, vel/acc/jerk stats, arc length, asymmetry, plus ratios, component scores and `Fatigue Score (0-100)` |
 | `<stem>_summary.csv` | Whole-video metrics (metric/value), Table 4.1 layout |
-| `<stem>_summary.json` | FPS, size, detection rate, cutoffs, movement window, rep extrema + rep windows, overall metrics |
+| `<stem>_summary.json` | FPS, size, detection rate, cutoffs, movement window, rep extrema + rep windows, fatigue verdict (`fatigue` block), overall metrics |
 | `plots/*.png` | FFT, PSD, landmark-Y, displacement+reps, kinematics, jerk, joint angles |
 | `batch_summary.csv` | (folder runs) one row per video |
 
@@ -96,6 +139,7 @@ biomech/
   kinematics.py          5-point derivatives, jerk, joint angles, arc length
   segmentation.py        movement window + rep extrema/windows
   metrics.py             per-rep and overall summaries
+  fatigue.py             0-100 fatigue score + sustained-threshold verdict
   plots.py               all figures (saved to disk, never plt.show())
   pipeline.py            end-to-end orchestration
 results/                 sample pull-up & shoulder-press outputs
