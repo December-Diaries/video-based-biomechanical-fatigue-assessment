@@ -129,6 +129,39 @@ python run_analysis.py video.mp4 --fatigue-threshold 0.45  # default 0.5
 
 Sample outputs generated from the project dataset are in `results/`.
 
+## Mobile app — Fatigue Guard (live camera + video files)
+
+`app/` contains an installable, on-device Progressive Web App that runs the pose,
+streaming-filter, rep-detection and safety-fatigue logic in the browser (MediaPipe Tasks
+Vision + pure JS):
+
+- **Live camera mode:** phone/laptop camera → live skeleton overlay, rep count, four
+  movement-quality indicators, vibration/sound warnings and a STOP alert.
+- **Video-file mode:** choose any recorded exercise video; it plays while the same live
+  pipeline analyses it and reports baseline, CAUTION and STOP states.
+- All processing stays on-device (no upload); works offline after first load and installs
+  to the home screen on Android/iOS.
+
+**Fatigue definition (safety-oriented):** fatigue is treated as *a sustained loss of safe
+movement control/capacity where continuing is likely to increase injury risk*, compared
+with the user's first 3 calibration reps. Four warning signs are tracked: velocity loss
+(≥30% vs fastest rep), ROM loss (≥15%), tempo/grinding rise (≥50% longer) and control loss
+(jerk std +100%). Two consecutive reps with ≥2 signs — or one severe ≥30% ROM loss —
+trigger **STOP**. The velocity-loss signal is informed by resistance-training
+velocity-loss literature; the thresholds are conservative starting points and need
+calibration against labelled data (see `app/README.md`).
+
+Run locally:
+
+```bash
+python3 -m http.server 8080
+# open http://localhost:8080/app/
+```
+
+Deploy: `.github/workflows/pages.yml` publishes `app/` to GitHub Pages on push to `main`
+(enable **Settings → Pages → Source: GitHub Actions**). Then open the HTTPS Pages URL on a
+phone and use **Add to Home screen**. See `app/README.md` for details.
+
 ## Repository layout
 
 ```
@@ -142,7 +175,12 @@ biomech/
   fatigue.py             0-100 fatigue score + sustained-threshold verdict
   plots.py               all figures (saved to disk, never plt.show())
   pipeline.py            end-to-end orchestration
+app/                     Fatigue Guard PWA (live camera + video-file mode)
+  index.html, styles.css, app.js
+  pipeline.js            browser-side streaming filter/rep/safety engine
+  manifest.webmanifest, sw.js, icons/, vendor/, models/
 results/                 sample pull-up & shoulder-press outputs
+.github/workflows/       GitHub Pages deployment for app/
 ```
 
 This codebase consolidates ~30 exploratory one-off scripts from the original
@@ -169,4 +207,6 @@ Only pull-up and shoulder-press clips were used (≈26 + 17 videos). Videos are
   the project clips; very irregular fatigue reps may be missed/merged.
 - No ground-truth fatigue labels: the report's proposed classifier
   (e.g. logistic regression on per-rep arc length / RoM features) is future
-  work, as are more exercises, more subjects, and real-time deployment.
+  work. The live app (`app/`) uses safety-oriented, heuristic thresholds that
+  should be recalibrated against labelled data (RPE, bar velocity/task failure)
+  and more exercises/subjects before being treated as a validated safety tool.

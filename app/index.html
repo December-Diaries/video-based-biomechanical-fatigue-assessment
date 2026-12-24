@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Fatigue Guard">
+  <meta name="description" content="On-device live movement safety monitor. Uses your phone camera to detect when exercise form degrades and tells you to stop before injury.">
+  <title>Fatigue Guard — Live Movement Safety</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon-32.png">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icons/icon.svg" alt="" class="brand-logo" width="32" height="32">
+      <div class="brand-text">
+        <strong>Fatigue Guard</strong>
+        <small>Live movement safety</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="trackStatus" class="track-chip" data-state="off"><i></i><span id="trackText">Camera off</span></span>
+      <button id="soundBtn" class="icon-btn" type="button" title="Toggle alert sound" aria-label="Toggle alert sound" aria-pressed="true" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+      <button id="homeBtn" class="icon-btn" type="button" title="Back to start" aria-label="Back to start" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+
+    <div id="stageHint" class="stage-hint">
+      <div class="hint-icon">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="11" r="2.6"/><path d="M7.5 17c1-2 2.7-3 4.5-3s3.5 1 4.5 3"/></svg>
+      </div>
+      <p>Point the camera at your full body or upper body so shoulders, elbows, wrists and hips are visible.</p>
+    </div>
+
+    <div id="alertBanner" class="alert-banner" role="alert" hidden>
+      <div class="alert-icon">!</div>
+      <div class="alert-copy">
+        <strong id="alertTitle">STOP — FATIGUE REACHED</strong>
+        <span id="alertText"></span>
+      </div>
+    </div>
+
+    <div id="loadingOverlay" class="loading-overlay" hidden>
+      <div class="spinner"></div>
+      <p id="loadingText">Loading on-device pose model…</p>
+    </div>
+  </main>
+
+  <section class="hud" id="hud">
+    <div class="hud-inner">
+      <div class="status-row">
+        <div class="status-badge" id="statusBadge" data-level="idle">
+          <span class="status-dot"></span>
+          <span id="statusTitle">READY</span>
+        </div>
+        <div class="session-meta">
+          <span id="exerciseLabel">Pull-up</span>
+          <span class="dot-sep">•</span>
+          <span id="sourceLabel">No source</span>
+        </div>
+      </div>
+
+      <p class="status-message" id="statusMessage">Choose a source to begin.</p>
+
+      <div class="rep-row">
+        <div class="reps">
+          <span id="repCount">0</span>
+          <span class="reps-label">reps</span>
+        </div>
+        <div class="baseline-box">
+          <div class="baseline-head">
+            <span id="baselineLabel">Baseline 0/3 reps</span>
+            <span id="baselineHint" class="baseline-hint">first 3 reps calibrate you</span>
+          </div>
+          <div class="baseline-track"><div id="baselineFill" class="baseline-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="indicators" id="indicators" aria-label="Movement quality indicators">
+        <div class="metric" data-metric="velocity">
+          <div class="metric-head"><span>Velocity loss</span><b class="metric-val" id="val-velocity">—</b></div>
+          <div class="bar"><div class="bar-fill" id="fill-velocity"></div><div class="bar-threshold" title="Stop threshold"></div></div>
+        </div>
+        <div class="metric" data-metric="rom">
+          <div class="metric-head"><span>ROM loss</span><b class="metric-val" id="val-rom">—</b></div>
+          <div class="bar"><div class="bar-fill" id="fill-rom"></div><div class="bar-threshold" title="Stop threshold"></div></div>
+        </div>
+        <div class="metric" data-metric="duration">
+          <div class="metric-head"><span>Tempo rise</span><b class="metric-val" id="val-duration">—</b></div>
+          <div class="bar"><div class="bar-fill" id="fill-duration"></div><div class="bar-threshold" title="Stop threshold"></div></div>
+        </div>
+        <div class="metric" data-metric="jerk">
+          <div class="metric-head"><span>Control loss</span><b class="metric-val" id="val-jerk">—</b></div>
+          <div class="bar"><div class="bar-fill" id="fill-jerk"></div><div class="bar-threshold" title="Stop threshold"></div></div>
+        </div>
+      </div>
+
+      <div class="controls" id="controls">
+        <button id="primaryBtn" class="btn primary" type="button">Start Set</button>
+        <button id="flipBtn" class="btn ghost" type="button" hidden>Flip camera</button>
+        <button id="playPauseBtn" class="btn ghost" type="button" hidden>Pause</button>
+        <button id="restartVideoBtn" class="btn ghost" type="button" hidden>Restart</button>
+        <button id="newVideoBtn" class="btn ghost" type="button" hidden>Change video</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="startScreen" class="start-screen">
+    <div class="start-card">
+      <div class="hero">
+        <img src="./icons/icon.svg" alt="" width="58" height="58">
+        <div>
+          <h1>Fatigue Guard</h1>
+          <p class="subtitle">Live movement safety monitor — stop before fatigue turns into injury.</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Exercise</label>
+        <div class="segmented" id="exerciseSelect" role="tablist" aria-label="Exercise">
+          <button type="button" class="active" data-ex="pullup" role="tab" aria-selected="true">Pull-up</button>
+          <button type="button" data-ex="shoulder_press" role="tab" aria-selected="false">Shoulder press</button>
+        </div>
+        <p id="exerciseCue" class="field-hint">Hang at arms length, then pull until your chin passes the bar.</p>
+      </div>
+
+      <div class="source-grid">
+        <button id="startCameraBtn" class="btn primary big" type="button">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L8 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-4l-1.5-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          Start Live Camera
+        </button>
+        <button id="chooseVideoBtn" class="btn secondary big" type="button">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Analyze a Video File
+        </button>
+        <input id="fileInput" type="file" accept="video/*" hidden>
+      </div>
+
+      <details class="definition">
+        <summary>How fatigue is decided</summary>
+        <p id="definitionText"></p>
+        <ul class="rule-list">
+          <li><b>Velocity loss</b> — reps ≥ 30% slower than your fastest rep</li>
+          <li><b>ROM loss</b> — joint range drops ≥ 15% from your baseline</li>
+          <li><b>Tempo rise</b> — rep takes ≥ 50% longer (grinding)</li>
+          <li><b>Control loss</b> — jerkiness doubles</li>
+        </ul>
+        <p class="rule-stop">You get a <b>STOP</b> warning when two consecutive reps show at least two warning signs, or if a rep loses ≥ 30% of its range of motion. All analysis stays on your device — no video is uploaded.</p>
+        <p class="disclaimer" id="disclaimerText"></p>
+      </details>
+
+      <p class="install-hint" id="installHint" hidden>Tip: use your browser menu → “Add to Home screen” to install Fatigue Guard as an app.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
