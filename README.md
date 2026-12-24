@@ -131,7 +131,7 @@ Sample outputs generated from the project dataset are in `results/`.
 
 ## Mobile app — Fatigue Guard (live camera + video files)
 
-`app/` contains an installable, on-device Progressive Web App that runs the pose,
+`app/` contains an installable, on-device Progressive Web App supporting pull-up, shoulder press and push-up that runs the pose,
 streaming-filter, rep-detection and safety-fatigue logic in the browser (MediaPipe Tasks
 Vision + pure JS):
 

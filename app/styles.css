@@ -376,6 +376,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: rgba(148, 163, 184, 0.08);
   border: 1px solid var(--line);
 }
+.segmented.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.segmented.segmented-3 button {
+  padding: 9px 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
 .segmented button {
   border: 1px solid transparent;
   background: transparent;

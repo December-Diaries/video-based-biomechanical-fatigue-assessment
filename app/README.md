@@ -27,7 +27,7 @@ user's own first **3 calibration reps**:
 | **Velocity loss** | mean concentric speed ≥ 30% slower than the fastest rep so far | Within-set velocity loss is a validated neuromuscular-fatigue indicator in resistance training (20–50% ranges are used in velocity-based training; see Sánchez-Medina & González-Badillo 2011, Pareja-Blanco et al. 2017, and the 2022 Sports Medicine systematic review). |
 | **ROM loss** | average joint range of motion (both elbows + both shoulders) ≥ 15% below baseline | Shrinking range = partial reps / technique breakdown. |
 | **Tempo rise** | rep cycle duration ≥ 50% longer than baseline | Slow grinding reps / long stalls. |
-| **Control loss** | jerk variability (std of jerk) ≥ 100% above baseline | Jerky, bouncing or poorly controlled reps. |
+| **Control loss** | jerk variability (std of jerk) ≥ 100% above baseline | Jerky, bouncing or poorly controlled reps (note: slower reps usually have lower jerk, so this can be negative). |
 
 Per rep, each threshold that is crossed counts as one **warning sign**. The app declares
 **FATIGUE REACHED (STOP)** when:
@@ -42,6 +42,10 @@ labelled data (bar velocity, RPE, task failure) is collected.
 
 **Disclaimer:** Fatigue Guard is a screening/coaching aid, not a medical device. Stop
 immediately if you feel pain, dizziness or lose control.
+
+Supported exercises: **Pull-up**, **Shoulder press**, **Push-up**. For push-ups, side-on
+camera framing is supported — the hidden far arm is ignored and the visible arm drives
+elbow-angle/ROM checks.
 
 ## How it works (`pipeline.js` + `app.js`)
 

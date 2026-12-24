@@ -1,7 +1,7 @@
 /**
  * Live, browser-side movement safety / fatigue pipeline.
  *
- * Scope: upper-body exercises (pull-up, shoulder press) recorded from a phone
+ * Scope: exercises (pull-up, shoulder press, push-up) recorded from a phone
  * camera. Everything here is pure JavaScript (no DOM, no MediaPipe) so it can
  * be unit-tested / replayed offline and also imported by the browser app.
  *
@@ -58,6 +58,14 @@ export const EXERCISES = {
     // reach and polarity +1 makes "top" a local maximum of `phase`.
     polarity: 1,
     cue: 'Start with wrists near shoulders, press overhead until arms extend.',
+  },
+  pushup: {
+    id: 'pushup',
+    label: 'Push-up',
+    // At the top of a push-up the arms are extended so shoulder<->wrist
+    // distance is larger; at the bottom (chest near floor) it is smaller.
+    polarity: 1,
+    cue: 'Start in a high plank with arms straight, lower your chest toward the floor, then push back up.',
   },
 };
 
@@ -326,14 +334,28 @@ export class LiveAnalyzer {
 
   _poseValid(landmarks) {
     if (!Array.isArray(landmarks) || landmarks.length < 25) return false;
-    for (const idx of REQUIRED) {
+    const okPoint = (idx, needVisibility = true) => {
       const lm = landmarks[idx];
       if (!lm) return false;
       const x = landmarkValue(lm, 'x', 0);
       const y = landmarkValue(lm, 'y', 1);
       const v = landmarkValue(lm, 'visibility', 3);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-      if (Number.isFinite(v) && v < this.config.minVisibility) return false;
+      if (needVisibility && Number.isFinite(v) && v < this.config.minVisibility) return false;
+      return true;
+    };
+    if (this.exercise === 'pushup') {
+      // Side-on push-up framing often hides the far arm (very low visibility),
+      // so require shoulders + hips and at least ONE fully visible arm chain.
+      for (const idx of [11, 12, 23, 24]) {
+        if (!okPoint(idx, true)) return false;
+      }
+      const chainOk = (a, b, c) => okPoint(a, true) && okPoint(b, true) && okPoint(c, true);
+      if (!chainOk(11, 13, 15) && !chainOk(12, 14, 16)) return false;
+      return true;
+    }
+    for (const idx of REQUIRED) {
+      if (!okPoint(idx, true)) return false;
     }
     return true;
   }
@@ -491,12 +513,32 @@ export class LiveAnalyzer {
     const torso = this.torso && this.torso > 1e-4 ? this.torso : null;
 
     // 3) Joint angles (aspect-corrected image plane)
-    const angles = {
+    const minVis = this.config.minVisibility;
+    const visOk = (idx) => {
+      const v = landmarkValue(correctedLandmarks[idx], 'visibility', 3);
+      return !Number.isFinite(v) || v >= minVis;
+    };
+    const chainOk = (a, b, c) => visOk(a) && visOk(b) && visOk(c);
+    let angles = {
       leftElbow: angleDeg(pts[11], pts[13], pts[15]),
       rightElbow: angleDeg(pts[12], pts[14], pts[16]),
       leftShoulder: angleDeg(pts[23], pts[11], pts[13]),
       rightShoulder: angleDeg(pts[24], pts[12], pts[14]),
     };
+    const armVisL = chainOk(11, 13, 15);
+    const armVisR = chainOk(12, 14, 16);
+    if (this.exercise === 'pushup') {
+      // Ignore invisible side-of-frame limbs and mirror the visible arm's
+      // angles so rep gates / metrics stay finite in side-on framing.
+      if (!armVisL) angles.leftElbow = NaN;
+      if (!armVisR) angles.rightElbow = NaN;
+      if (!(armVisL && visOk(23) && visOk(11) && visOk(13))) angles.leftShoulder = NaN;
+      if (!(armVisR && visOk(24) && visOk(12) && visOk(14))) angles.rightShoulder = NaN;
+      if (!Number.isFinite(angles.leftElbow) && Number.isFinite(angles.rightElbow)) angles.leftElbow = angles.rightElbow;
+      if (!Number.isFinite(angles.rightElbow) && Number.isFinite(angles.leftElbow)) angles.rightElbow = angles.leftElbow;
+      if (!Number.isFinite(angles.leftShoulder) && Number.isFinite(angles.rightShoulder)) angles.leftShoulder = angles.rightShoulder;
+      if (!Number.isFinite(angles.rightShoulder) && Number.isFinite(angles.leftShoulder)) angles.rightShoulder = angles.leftShoulder;
+    }
     // Positive when wrists are above shoulders in image coordinates
     // (image y grows downward); used to reject non-exercise movement.
     const wristAbove =
@@ -508,7 +550,12 @@ export class LiveAnalyzer {
     if (torso) {
       const reachL = dist2D(pts[11], pts[15]) / torso;
       const reachR = dist2D(pts[12], pts[16]) / torso;
-      const reach = (reachL + reachR) / 2;
+      let reach;
+      if (this.exercise === 'pushup' && armVisL !== armVisR) {
+        reach = armVisL ? reachL : reachR;
+      } else {
+        reach = (reachL + reachR) / 2;
+      }
       phase = EXERCISES[this.exercise].polarity * reach;
       this.lastPhase = phase;
     }
@@ -697,6 +744,12 @@ export class LiveAnalyzer {
       if (!(tp.wristAbove > -0.01)) return false;
       if (topElbow < 130) return false;
       if (!(topElbow - bottomElbow >= 15)) return false;
+    } else if (this.exercise === 'pushup') {
+      // Top: arms extended straight (high plank); bottom: elbows bent and
+      // body lowered. Orientation in frame doesn't matter so no wrist-above
+      // / shoulder-y rule is used.
+      if (topElbow < 125) return false;
+      if (!(topElbow - bottomElbow >= 20)) return false;
     }
     // Reject very small/partial gestures that are not a full repetition.
     const seg = this.samples.slice(cycleStart.idx, bottom.idx + 1);
