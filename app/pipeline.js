@@ -84,10 +84,6 @@ export const DEFAULT_CONFIG = {
   minRepDurationS: 0.6,      // reject impossibly fast cycles
   minUpDurationS: 0.12,      // minimum bottom->top time
   bottomSettleS: 0.35,       // pause at bottom confirms the rep without next ascent
-  // Push-up definition: elbow straight (~180) -> bent -> straight.
-  pushupStraightDeg: 155,    // elbow angle considered straight
-  pushupBentDeg: 125,        // elbow angle considered bent at bottom
-  pushupMinBendDeg: 30,      // minimum straight-to-bent change
   swingFraction: 0.25,
   minSwingThreshold: 0.06,
   maxSwingThreshold: 0.25,
@@ -549,24 +545,17 @@ export class LiveAnalyzer {
       ((pts[11].y - pts[15].y) + (pts[12].y - pts[16].y)) / 2;
     this.lastAngles = angles;
 
-    // 4) Movement coordinate
-    //    Push-up: use elbow angle with inverted sign so straight (high angle)
-    //    is the low point and bent (low angle) is the peak. A rep is then
-    //    straight -> bent -> straight, counted when the elbow returns straight.
-    //    Other exercises: reach = mean shoulder<->wrist distance / torso.
+    // 4) Movement coordinate: reach = mean shoulder<->wrist distance / torso
     let phase = null;
-    if (this.exercise === 'pushup') {
-      const eL = angles.leftElbow, eR = angles.rightElbow;
-      const elbowAvg = Number.isFinite(eL) && Number.isFinite(eR)
-        ? (eL + eR) / 2 : Number.isFinite(eL) ? eL : eR;
-      if (Number.isFinite(elbowAvg)) {
-        phase = -clamp(elbowAvg / 180, 0, 1);
-        this.lastPhase = phase;
-      }
-    } else if (torso) {
+    if (torso) {
       const reachL = dist2D(pts[11], pts[15]) / torso;
       const reachR = dist2D(pts[12], pts[16]) / torso;
-      const reach = (reachL + reachR) / 2;
+      let reach;
+      if (this.exercise === 'pushup' && armVisL !== armVisR) {
+        reach = armVisL ? reachL : reachR;
+      } else {
+        reach = (reachL + reachR) / 2;
+      }
       phase = EXERCISES[this.exercise].polarity * reach;
       this.lastPhase = phase;
     }
@@ -684,34 +673,6 @@ export class LiveAnalyzer {
     // state === 'down'
     const amp = this.top.phase - this.cycleStart.phase;
     const rev = this._reverseThreshold(amp);
-    if (this.exercise === 'pushup') {
-      const eL = angles.leftElbow, eR = angles.rightElbow;
-      const elbowNow = Number.isFinite(eL) && Number.isFinite(eR)
-        ? (eL + eR) / 2 : Number.isFinite(eL) ? eL : eR;
-      if (Number.isFinite(elbowNow) && elbowNow >= this.config.pushupStraightDeg) {
-        const bottom = { idx, t, phase };
-        const duration = t - this.cycleStart.t;
-        const valid = duration >= this.config.minRepDurationS &&
-          amp >= this.config.minAmplitude &&
-          this._validRepCycle(this.cycleStart, this.top, bottom);
-        if (valid) {
-          const rep = this._completeRep(this.cycleStart, this.top, bottom);
-          this.lastAmplitude = amp;
-          this.state = 'ground';
-          this.runningBottom = bottom;
-          this.cycleStart = null;
-          this.top = null;
-          this.valley = null;
-          return rep;
-        }
-        this.state = 'ground';
-        this.runningBottom = bottom;
-        this.cycleStart = null;
-        this.top = null;
-        this.valley = null;
-        return null;
-      }
-    }
     if (phase < this.valley.phase) {
       this.valley = { idx, t, phase };
       // Only reset the "settled at bottom" timer when the descent makes a
@@ -784,20 +745,11 @@ export class LiveAnalyzer {
       if (topElbow < 130) return false;
       if (!(topElbow - bottomElbow >= 15)) return false;
     } else if (this.exercise === 'pushup') {
-      // Push-up: straight (~180) -> bent -> straight.
-      // cycleStart = straight start, top = bent bottom, bottom = straight end.
-      const cfg = this.config;
-      const end = bottom ? this.samples[bottom.idx] : null;
-      let endElbow = NaN;
-      if (end) {
-        const eL = end.angles.leftElbow, eR = end.angles.rightElbow;
-        endElbow = Number.isFinite(eL) && Number.isFinite(eR)
-          ? (eL + eR) / 2 : Number.isFinite(eL) ? eL : eR;
-      }
-      if (!(bottomElbow >= cfg.pushupStraightDeg)) return false;
-      if (!(endElbow >= cfg.pushupStraightDeg)) return false;
-      if (!(topElbow <= cfg.pushupBentDeg)) return false;
-      if (!(bottomElbow - topElbow >= cfg.pushupMinBendDeg)) return false;
+      // Top: arms extended straight (high plank); bottom: elbows bent and
+      // body lowered. Orientation in frame doesn't matter so no wrist-above
+      // / shoulder-y rule is used.
+      if (topElbow < 125) return false;
+      if (!(topElbow - bottomElbow >= 20)) return false;
     }
     // Reject very small/partial gestures that are not a full repetition.
     const seg = this.samples.slice(cycleStart.idx, bottom.idx + 1);
@@ -830,22 +782,7 @@ export class LiveAnalyzer {
         Math.abs(rom.leftShoulder - rom.rightShoulder)) /
       2;
     const duration = bottom.t - cycleStart.t;
-    let velocity;
-    if (this.exercise === 'pushup') {
-      // Extension speed from bent (top) back to straight (bottom), degrees/s /180.
-      const bentS = this.samples[top.idx].angles;
-      const endS = this.samples[bottom.idx].angles;
-      const avgE = (a) => {
-        const l = a.leftElbow, r = a.rightElbow;
-        return Number.isFinite(l) && Number.isFinite(r) ? (l + r) / 2 : Number.isFinite(l) ? l : r;
-      };
-      const e0 = avgE(bentS), e1 = avgE(endS);
-      const dtExt = bottom.t - top.t;
-      velocity = Number.isFinite(e0) && Number.isFinite(e1) && dtExt > 1e-3
-        ? Math.max(0, (e1 - e0) / 180 / dtExt) : 0;
-    } else {
-      velocity = (top.phase - cycleStart.phase) / Math.max(top.t - cycleStart.t, 1e-3);
-    }
+    const velocity = (top.phase - cycleStart.phase) / Math.max(top.t - cycleStart.t, 1e-3);
     const jerkStd = std(seg.map((s) => s.jerk));
     const repNumber = this.reps.length + 1;
 

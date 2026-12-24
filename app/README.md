@@ -43,9 +43,7 @@ labelled data (bar velocity, RPE, task failure) is collected.
 **Disclaimer:** Fatigue Guard is a screening/coaching aid, not a medical device. Stop
 immediately if you feel pain, dizziness or lose control.
 
-Supported exercises: **Pull-up**, **Shoulder press**, **Push-up**.
-
-Push-up rep definition: elbow angle **straight (~180°, threshold 155°) → bent (≤125°) → straight (≥155°)**; the repetition is counted the moment the elbow returns to straight. Side-on framing uses the visible arm (occluded far arm ignored). For push-ups, side-on
+Supported exercises: **Pull-up**, **Shoulder press**, **Push-up**. For push-ups, side-on
 camera framing is supported — the hidden far arm is ignored and the visible arm drives
 elbow-angle/ROM checks.
 
