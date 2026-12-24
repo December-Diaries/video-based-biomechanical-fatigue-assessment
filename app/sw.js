@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fatigue-guard-v7';
+const CACHE_NAME = 'fatigue-guard-v9';
 const APP_SHELL = [
   './',
   './index.html',

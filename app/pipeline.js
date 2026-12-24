@@ -96,6 +96,17 @@ export const DEFAULT_CONFIG = {
 const REQUIRED = [11, 12, 13, 14, 15, 16, 23, 24];
 const ANGLE_KEYS = ['leftElbow', 'rightElbow', 'leftShoulder', 'rightShoulder'];
 
+// Continuity-based left/right swap correction.
+// Shoulders, elbows and wrists vote on whether the frame's assignment is
+// swapped relative to the previous frame; when at least two agree, the whole
+// symmetric body is swapped together so the skeleton stays coherent.
+const SWAP_VOTE_PAIRS = [[11, 12], [13, 14], [15, 16]];
+const SWAP_BODY_PAIRS = [
+  [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22],
+  [23, 24], [25, 26], [27, 28], [29, 30], [31, 32],
+  [1, 4], [2, 5], [3, 6], [7, 8], [9, 10],
+];
+
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -237,6 +248,7 @@ export class LiveAnalyzer {
     this.lastAngles = null;
     this.lastPhase = null;
     this.lastFrameSeen = null;
+    this.swapPrev = null;
     this.resetSet(false);
     this._resetTail();
   }
@@ -324,6 +336,7 @@ export class LiveAnalyzer {
   }
 
   _processMissing(t) {
+    this.swapPrev = null;
     if (this.lastFrameSeen !== null && t - this.lastFrameSeen > this.config.gapResetS) {
       // Long occlusion: break the current cycle and derivatives so the next
       // valid frame does not create a velocity/jerk spike.
@@ -354,7 +367,57 @@ export class LiveAnalyzer {
       indicators: this.lastIndicators,
       repCompleted: null,
       angles: null,
+      landmarks: null,
     };
+  }
+
+  /**
+   * Correct accidental left/right swaps using continuity to the previous
+   * frame (same principle as the reference `correct_symmetric_swaps` script):
+   * if current-left is closer to previous-right AND current-right is closer
+   * to previous-left, the pair is considered swapped. Shoulders, elbows and
+   * wrists vote; when at least 2 of 3 vote swapped, all symmetric body pairs
+   * are swapped together so arms/torso/legs/face stay coherent.
+   */
+  _correctSymmetricSwaps(landmarks, dt) {
+    if (!this.swapPrev || dt > 0.35) this.swapPrev = {};
+    const prev = this.swapPrev;
+    const out = landmarks.slice();
+    let votes = 0;
+    for (const [li, ri] of SWAP_VOTE_PAIRS) {
+      const lLm = out[li];
+      const rLm = out[ri];
+      if (!lLm || !rLm) continue;
+      const xl = landmarkValue(lLm, 'x', 0);
+      const yl = landmarkValue(lLm, 'y', 1);
+      const xr = landmarkValue(rLm, 'x', 0);
+      const yr = landmarkValue(rLm, 'y', 1);
+      if (!Number.isFinite(xl) || !Number.isFinite(yl) ||
+          !Number.isFinite(xr) || !Number.isFinite(yr)) continue;
+      const prevL = prev[li];
+      const prevR = prev[ri];
+      if (prevL && prevR) {
+        const d_rr = Math.hypot(xr - prevR.x, yr - prevR.y);
+        const d_rl = Math.hypot(xl - prevR.x, yl - prevR.y);
+        const d_ll = Math.hypot(xl - prevL.x, yl - prevL.y);
+        const d_lr = Math.hypot(xr - prevL.x, yr - prevL.y);
+        if (d_rl < d_rr && d_lr < d_ll) votes += 1;
+      }
+    }
+    if (votes >= 2) {
+      for (const [li, ri] of SWAP_BODY_PAIRS) {
+        const tmp = out[li];
+        out[li] = out[ri];
+        out[ri] = tmp;
+      }
+    }
+    for (const [li, ri] of SWAP_BODY_PAIRS) {
+      const cL = out[li];
+      const cR = out[ri];
+      if (cL) prev[li] = { x: landmarkValue(cL, 'x', 0), y: landmarkValue(cL, 'y', 1) };
+      if (cR) prev[ri] = { x: landmarkValue(cR, 'x', 0), y: landmarkValue(cR, 'y', 1) };
+    }
+    return out;
   }
 
   /**
@@ -389,10 +452,14 @@ export class LiveAnalyzer {
     }
     this.lastFrameSeen = t;
 
+    // 0) Fix accidental left/right joint swaps by frame-to-frame continuity
+    //    before smoothing/angles/overlay.
+    const correctedLandmarks = this._correctSymmetricSwaps(landmarks, dt);
+
     // 1) Smooth required landmarks (normalized x, y) and build aspect-corrected points
     const pts = new Array(33);
     for (const idx of REQUIRED) {
-      const lm = landmarks[idx];
+      const lm = correctedLandmarks[idx];
       const fx = this._getFilter(`${idx}_x`).update(landmarkValue(lm, 'x', 0), dtClamped);
       const fy = this._getFilter(`${idx}_y`).update(landmarkValue(lm, 'y', 1), dtClamped);
       pts[idx] = { x: fx * this.aspect, y: fy };
@@ -480,6 +547,7 @@ export class LiveAnalyzer {
       phase,
       torso,
       state: this.state,
+      landmarks: correctedLandmarks,
     };
   }
 

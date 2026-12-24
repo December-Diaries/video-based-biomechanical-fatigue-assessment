@@ -517,12 +517,14 @@ function frameLoop() {
         console.warn('Pose detection failed for a frame:', err);
       }
       const landmarks = results?.landmarks?.[0] || null;
-      state.latestLandmarks = landmarks;
       const aspect = video.videoWidth / video.videoHeight;
       state.analyzer.setAspect(aspect);
       const snap = landmarks
         ? state.analyzer.processFrame(currentTime, landmarks)
         : state.analyzer.processFrame(currentTime, null);
+      state.latestLandmarks = snap.hasPose
+        ? (snap.landmarks || landmarks)
+        : null;
 
       const poseOk = !!snap.hasPose;
       if (poseOk !== state.lastPoseOk) {
