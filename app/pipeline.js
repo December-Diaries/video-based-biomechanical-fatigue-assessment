@@ -75,6 +75,7 @@ export const DEFAULT_CONFIG = {
   minAmplitude: 0.10,        // reject tiny jitter as reps
   minRepDurationS: 0.6,      // reject impossibly fast cycles
   minUpDurationS: 0.12,      // minimum bottom->top time
+  bottomSettleS: 0.35,       // pause at bottom confirms the rep without next ascent
   swingFraction: 0.25,
   minSwingThreshold: 0.06,
   maxSwingThreshold: 0.25,
@@ -538,15 +539,36 @@ export class LiveAnalyzer {
       ) {
         this.state = 'down';
         this.valley = { idx, t, phase };
+        this.valleySignificantT = t;
+        this.valleySignificantPhase = phase;
       }
       return null;
     }
 
     // state === 'down'
-    if (phase < this.valley.phase) this.valley = { idx, t, phase };
     const amp = this.top.phase - this.cycleStart.phase;
     const rev = this._reverseThreshold(amp);
-    if (phase - this.valley.phase < rev) return null;
+    if (phase < this.valley.phase) {
+      this.valley = { idx, t, phase };
+      // Only reset the "settled at bottom" timer when the descent makes a
+      // meaningful new low, so small landmark jitter doesn't keep deferring
+      // the count while the user is resting at the bottom.
+      const meaningfulDrop = Math.max(0.008, 0.15 * rev);
+      if (this.valleySignificantPhase - phase >= meaningfulDrop) {
+        this.valleySignificantPhase = phase;
+        this.valleySignificantT = t;
+      }
+    }
+    const rise = phase - this.valley.phase;
+    // Normally the next ascent confirms the bottom. If the user lowers the
+    // weight and pauses at the bottom, also confirm after a short settled
+    // dwell near the start position (so the rep is counted without waiting
+    // for the next repetition to begin).
+    const belowTopEnough = phase <= this.top.phase - 0.55 * amp;
+    const nearStartBottom = phase <= this.cycleStart.phase + 0.45 * amp;
+    const settledAtBottom = (t - this.valleySignificantT >= this.config.bottomSettleS) &&
+      belowTopEnough && nearStartBottom && rise <= rev * 0.75;
+    if (rise < rev && !settledAtBottom) return null;
 
     const duration = this.valley.t - this.cycleStart.t;
     const valid =
@@ -567,11 +589,14 @@ export class LiveAnalyzer {
 
     const rep = this._completeRep(this.cycleStart, this.top, bottom);
     this.lastAmplitude = amp;
-    // Start tracking the next cycle from this confirmed bottom.
-    this.cycleStart = bottom;
-    this.top = { idx, t, phase };
+    // Return to the 'ground' waiting state: while the user stays at the bottom
+    // (or pauses before the next rep) the running bottom keeps updating, so a
+    // rest pause is not billed into the next rep's duration/velocity.
+    this.state = 'ground';
+    this.runningBottom = bottom;
+    this.cycleStart = null;
+    this.top = null;
     this.valley = null;
-    this.state = 'up';
     return rep;
   }
 
