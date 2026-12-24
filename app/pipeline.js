@@ -96,11 +96,14 @@ export const DEFAULT_CONFIG = {
 const REQUIRED = [11, 12, 13, 14, 15, 16, 23, 24];
 const ANGLE_KEYS = ['leftElbow', 'rightElbow', 'leftShoulder', 'rightShoulder'];
 
-// Continuity-based left/right swap correction.
-// Shoulders, elbows and wrists vote on whether the frame's assignment is
-// swapped relative to the previous frame; when at least two agree, the whole
-// symmetric body is swapped together so the skeleton stays coherent.
-const SWAP_VOTE_PAIRS = [[11, 12], [13, 14], [15, 16]];
+// Continuity-based left/right swap correction (frame-to-frame).
+// Symmetric body pairs vote on whether current left/right ordering is swapped
+// relative to the previous frame. If the crossed assignment is closer overall
+// (same rule as correct_symmetric_swaps), all symmetric pairs are swapped
+// together so the skeleton never gets partially mirrored/crossed lines.
+const SWAP_COST_PAIRS = [
+  [11, 12], [13, 14], [15, 16], [23, 24], [25, 26], [27, 28],
+];
 const SWAP_BODY_PAIRS = [
   [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22],
   [23, 24], [25, 26], [27, 28], [29, 30], [31, 32],
@@ -373,18 +376,21 @@ export class LiveAnalyzer {
 
   /**
    * Correct accidental left/right swaps using continuity to the previous
-   * frame (same principle as the reference `correct_symmetric_swaps` script):
-   * if current-left is closer to previous-right AND current-right is closer
-   * to previous-left, the pair is considered swapped. Shoulders, elbows and
-   * wrists vote; when at least 2 of 3 vote swapped, all symmetric body pairs
-   * are swapped together so arms/torso/legs/face stay coherent.
+   * frame (same distance rule as the reference `correct_symmetric_swaps`):
+   * for each symmetric pair compare current-left/right positions with the
+   * previous frame; if the crossed assignment is closer than the same-side
+   * assignment, the frame is considered flipped. Shoulders, elbows, wrists,
+   * hips, knees and ankles vote together, and the whole symmetric body is
+   * swapped as one unit so the skeleton/torso can never become partially
+   * mirrored or draw crossed limbs.
    */
   _correctSymmetricSwaps(landmarks, dt) {
     if (!this.swapPrev || dt > 0.35) this.swapPrev = {};
     const prev = this.swapPrev;
     const out = landmarks.slice();
-    let votes = 0;
-    for (const [li, ri] of SWAP_VOTE_PAIRS) {
+    let score = 0;
+    let valid = 0;
+    for (const [li, ri] of SWAP_COST_PAIRS) {
       const lLm = out[li];
       const rLm = out[ri];
       if (!lLm || !rLm) continue;
@@ -396,15 +402,19 @@ export class LiveAnalyzer {
           !Number.isFinite(xr) || !Number.isFinite(yr)) continue;
       const prevL = prev[li];
       const prevR = prev[ri];
-      if (prevL && prevR) {
-        const d_rr = Math.hypot(xr - prevR.x, yr - prevR.y);
-        const d_rl = Math.hypot(xl - prevR.x, yl - prevR.y);
-        const d_ll = Math.hypot(xl - prevL.x, yl - prevL.y);
-        const d_lr = Math.hypot(xr - prevL.x, yr - prevL.y);
-        if (d_rl < d_rr && d_lr < d_ll) votes += 1;
-      }
+      if (!prevL || !prevR) continue;
+      const sep = Math.hypot(prevL.x - prevR.x, prevL.y - prevR.y);
+      if (sep < 0.008) continue;
+      const d_rr = Math.hypot(xr - prevR.x, yr - prevR.y);
+      const d_rl = Math.hypot(xl - prevR.x, yl - prevR.y);
+      const d_ll = Math.hypot(xl - prevL.x, yl - prevL.y);
+      const d_lr = Math.hypot(xr - prevL.x, yr - prevL.y);
+      const same = d_ll + d_rr;
+      const cross = d_rl + d_lr;
+      score += (same - cross) / sep;
+      valid += 1;
     }
-    if (votes >= 2) {
+    if (valid >= 2 && score > 0) {
       for (const [li, ri] of SWAP_BODY_PAIRS) {
         const tmp = out[li];
         out[li] = out[ri];
