@@ -80,11 +80,10 @@ _PER_REP_COLS = [
 ]
 
 
-def per_rep_metrics(df: pd.DataFrame, boundaries) -> pd.DataFrame:
-    """One row per interval between successive rep boundaries (original CSV layout)."""
+def per_rep_metrics(df: pd.DataFrame, rep_windows) -> pd.DataFrame:
+    """One row per rep window (start_idx, end_idx) from ``rep_segments``."""
     rows = []
-    for i in range(len(boundaries) - 1):
-        s, e = boundaries[i], boundaries[i + 1]
+    for i, (s, e) in enumerate(rep_windows):
         seg = df.iloc[s:e + 1]
         row = {
             "Rep": i + 1,

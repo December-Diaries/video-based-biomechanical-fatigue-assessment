@@ -11,9 +11,12 @@ Candidates from different signals within 0.75 s are clustered; a cluster is
 kept as a boundary only if at least two signals support it. Prominence +
 detrending replace the original global height threshold, which missed
 shallow late (fatigued) reps and broke when the displacement baseline
-drifted. Reps are the intervals between successive kept boundaries, i.e.
-complete cycles only; partial first/last cycles are excluded.
-Positional (0-based) indices are used internally.
+drifted. Each kept extremum is the top of ONE repetition (e.g. the top of a
+pull-up, the overhead lockout of a press), so the rep count equals the number
+of detected extrema. Per-rep windows are the full cycles around each extremum:
+cut midway between successive extrema, with the outer edges half a cycle
+beyond the first/last extremum (clamped to movement start/end). Positional
+(0-based) indices are used.
 """
 from __future__ import annotations
 
@@ -72,6 +75,33 @@ def rep_boundaries(df: pd.DataFrame, fps: float):
     boundaries = [int(np.median([p for p, _ in c])) for c in clusters
                   if len({n for _, n in c}) >= 2]
 
-    if len(boundaries) < 2:  # fallback: single-signal displacement valleys
+    if not boundaries:  # fallback: single-signal displacement valleys
         boundaries = candidates["shoulder_disp"] or candidates["elbow_angle"]
     return sorted(boundaries), smoothed_disp
+
+
+def rep_segments(n_frames: int, centers, move_start: int, move_end: int):
+    """One inclusive (start_idx, end_idx) window per rep extremum (top).
+
+    Successive reps are split at the midpoint between their extrema; the
+    outer edges extend half the nearest inter-rep interval beyond the
+    first/last extremum, clamped to the movement window. This gives every
+    extrema one full cycle (N extrema -> N reps) without dragging setup,
+    weight re-racking, or post-set movement into the first/last rep.
+    """
+    centers = [int(c) for c in centers]
+    if not centers:
+        return []
+    if len(centers) == 1:
+        return [(max(0, int(move_start)), min(n_frames - 1, int(move_end)))]
+    cuts = [int(round((a + b) / 2.0)) for a, b in zip(centers[:-1], centers[1:])]
+    first_start = int(round(centers[0] - 0.5 * (centers[1] - centers[0])))
+    last_end = int(round(centers[-1] + 0.5 * (centers[-1] - centers[-2])))
+    starts = [max(int(move_start), first_start)] + cuts
+    ends = cuts + [min(int(move_end), last_end)]
+    windows = []
+    for s, e in zip(starts, ends):
+        s = max(0, min(s, n_frames - 1))
+        e = max(s, min(e, n_frames - 1))
+        windows.append((s, e))
+    return windows

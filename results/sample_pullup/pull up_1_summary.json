@@ -22,34 +22,68 @@
     "lm23_y": 3.4186,
     "lm24_y": 3.4186
   },
-  "rep_boundary_frames": [
+  "rep_extrema_frames": [
     99,
     150,
-    205,
+    204,
     259,
     313,
     367,
     426,
     484
   ],
-  "rep_boundary_times_s": [
+  "rep_extrema_times_s": [
     3.27,
     4.972,
-    6.807,
+    6.773,
     8.609,
     10.41,
     12.212,
     14.181,
     16.116
   ],
-  "reps_detected": 7,
+  "rep_windows_frames": [
+    [
+      73,
+      125
+    ],
+    [
+      125,
+      177
+    ],
+    [
+      177,
+      231
+    ],
+    [
+      231,
+      286
+    ],
+    [
+      286,
+      340
+    ],
+    [
+      340,
+      397
+    ],
+    [
+      397,
+      455
+    ],
+    [
+      455,
+      511
+    ]
+  ],
+  "reps_detected": 8,
   "overall": {
     "Video": "pull up_1.mp4",
     "FPS": 29.97002997002997,
     "Duration_sec": 17.517500000000002,
     "Movement_Duration_sec": 15.982633333333332,
     "NumFrames": 526,
-    "Reps_Detected": 7,
+    "Reps_Detected": 8,
     "Left Elbow Mean Angle": 150.5080044151063,
     "Left Elbow Min Angle": 98.27547224123276,
     "Left Elbow Max Angle": 179.5161312338999,

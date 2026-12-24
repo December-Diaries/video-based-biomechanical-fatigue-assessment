@@ -13,7 +13,7 @@ from .filtering import apply_filters
 from .kinematics import add_angles, add_kinematics
 from .metrics import overall_metrics, per_rep_metrics
 from .pose import extract_landmarks
-from .segmentation import movement_window, rep_boundaries
+from .segmentation import movement_window, rep_boundaries, rep_segments
 
 
 def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
@@ -41,14 +41,15 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
 
     # Stage 5: segmentation
     move_start, move_end = movement_window(df)
-    boundaries, smoothed = rep_boundaries(df, fps)
+    rep_extrema, smoothed = rep_boundaries(df, fps)  # one top per rep
     df["smoothed_shoulder_disp"] = smoothed.values
-    n_reps = max(0, len(boundaries) - 1)
+    rep_windows = rep_segments(len(df), rep_extrema, move_start, move_end)
+    n_reps = len(rep_windows)
     move_times = (float(df["time_s"].iloc[move_start]), float(df["time_s"].iloc[move_end]))
-    rep_times = [float(df["time_s"].iloc[b]) for b in boundaries]
+    rep_times = [float(df["time_s"].iloc[b]) for b in rep_extrema]
 
     # Stage 6: metrics
-    per_rep = per_rep_metrics(df, boundaries)
+    per_rep = per_rep_metrics(df, rep_windows)
     overall = overall_metrics(df, video_path.name, fps, n_reps, move_start, move_end)
     df.to_csv(out_dir / f"{stem}_kinematics.csv", index=False)
     per_rep.to_csv(out_dir / f"{stem}_per_rep.csv", index=False)
@@ -67,8 +68,9 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
                             "end_frame": int(df["frame"].iloc[move_end]),
                             "start_s": move_times[0], "end_s": move_times[1]},
         "cutoffs_hz": {k: (round(v, 4) if v is not None else None) for k, v in cutoffs.items()},
-        "rep_boundary_frames": [int(df["frame"].iloc[b]) for b in boundaries],
-        "rep_boundary_times_s": [round(t, 3) for t in rep_times],
+        "rep_extrema_frames": [int(df["frame"].iloc[b]) for b in rep_extrema],
+        "rep_extrema_times_s": [round(t, 3) for t in rep_times],
+        "rep_windows_frames": [[int(df["frame"].iloc[s]), int(df["frame"].iloc[e])] for s, e in rep_windows],
         "reps_detected": n_reps,
         "overall": {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in overall.items()},
     }
@@ -79,7 +81,7 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
         plot_dir = out_dir / "plots"
         plots_mod.save_fft_psd(df, fps, cutoffs, plot_dir)
         plots_mod.save_landmark_y(df, plot_dir)
-        plots_mod.save_displacement_with_reps(df, move_times, boundaries, plot_dir)
+        plots_mod.save_displacement_with_reps(df, move_times, rep_extrema, plot_dir)
         move_by_side = {}
         for code, label, color in (("lm11", "Left Shoulder", "magenta"), ("lm12", "Right Shoulder", "teal")):
             s, e = movement_window(df, vel_col=f"{code}_y_filt_v")
@@ -91,6 +93,6 @@ def analyze_video(video_path, output_dir, fps_override=None, make_plots=True,
 
     print(f"{video_path.name}: {len(df)} frames @ {fps:g} fps, "
           f"pose in {detected_fraction:.0%} of frames, "
-          f"{n_reps} rep(s) between {len(boundaries)} boundaries, "
+          f"{n_reps} rep(s) detected, "
           f"movement {move_times[0]:.2f}-{move_times[1]:.2f}s -> {out_dir}")
     return summary

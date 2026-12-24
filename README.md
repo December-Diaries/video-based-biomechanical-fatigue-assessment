@@ -38,8 +38,11 @@ Authors: Ananya M, Sivaprakash S.
    extrema proposed from three signals (detrended shoulder/elbow Y
    displacement and smoothed left-elbow angle, prominence-based peaks) and
    kept only where at least two signals agree — the report's combined
-   velocity + angle method. Reps are complete cycles between successive
-   boundaries.
+   velocity + angle method. Each kept extremum is the top of one repetition
+   (pull-up top / overhead lockout), so the rep count equals the number of
+   detected extrema; per-rep windows split midway between successive extrema
+   with outer edges half a cycle past the first/last extremum (clamped to
+   the movement window), so each rep covers one full cycle.
 5. **Metrics** (`biomech/metrics.py`) — per-rep angle mean/min/max/RoM,
    velocity/acceleration/jerk statistics, arc lengths and asymmetries;
    whole-video summary matching the report's Table 4.1 layout.
@@ -77,7 +80,7 @@ python run_analysis.py video.mp4 --fps 30   # override container fps if wrong
 | `<stem>_kinematics.csv` | Filtered landmarks, disp/vel/acc/jerk, joint angles |
 | `<stem>_per_rep.csv` | One row per rep: durations, angle stats/RoM, vel/acc/jerk stats, arc length, asymmetry |
 | `<stem>_summary.csv` | Whole-video metrics (metric/value), Table 4.1 layout |
-| `<stem>_summary.json` | FPS, size, detection rate, cutoffs, movement window, rep boundaries, overall metrics |
+| `<stem>_summary.json` | FPS, size, detection rate, cutoffs, movement window, rep extrema + rep windows, overall metrics |
 | `plots/*.png` | FFT, PSD, landmark-Y, displacement+reps, kinematics, jerk, joint angles |
 | `batch_summary.csv` | (folder runs) one row per video |
 
@@ -91,7 +94,7 @@ biomech/
   pose.py                MediaPipe extraction + interpolation of missing frames
   filtering.py           FFT cutoff estimation + Butterworth low-pass
   kinematics.py          5-point derivatives, jerk, joint angles, arc length
-  segmentation.py        movement window + rep boundaries
+  segmentation.py        movement window + rep extrema/windows
   metrics.py             per-rep and overall summaries
   plots.py               all figures (saved to disk, never plt.show())
   pipeline.py            end-to-end orchestration
