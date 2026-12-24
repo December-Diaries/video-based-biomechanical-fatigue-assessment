@@ -2,6 +2,7 @@ import { FilesetResolver, PoseLandmarker } from './vendor/mediapipe/vision_bundl
 import { LiveAnalyzer, EXERCISES, FATIGUE_TEXT, DEFAULT_CONFIG } from './pipeline.js';
 
 const $ = (id) => document.getElementById(id);
+const APP_VERSION = 'v13';
 
 const POSE_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 7], [0, 4], [4, 5], [5, 6], [6, 8],
@@ -1215,6 +1216,9 @@ function wireEvents() {
 }
 
 function init() {
+  for (const el of document.querySelectorAll('[data-version]')) {
+    el.textContent = APP_VERSION;
+  }
   els.definitionText.textContent = FATIGUE_TEXT.definition;
   els.disclaimerText.textContent = FATIGUE_TEXT.disclaimer;
   updateSoundButton();
