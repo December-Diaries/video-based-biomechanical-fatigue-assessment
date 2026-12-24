@@ -150,6 +150,12 @@
         <input id="fileInput" type="file" accept="video/*" hidden>
       </div>
 
+      <div id="cameraPermNotice" class="perm-notice" hidden>
+        <span class="perm-notice-dot"></span>
+        <span id="permNoticeText"></span>
+        <button id="permHelpBtn" class="link-btn" type="button">How to enable</button>
+      </div>
+
       <details class="definition">
         <summary>How fatigue is decided</summary>
         <p id="definitionText"></p>
@@ -164,6 +170,22 @@
       </details>
 
       <p class="install-hint" id="installHint" hidden>Tip: use your browser menu → “Add to Home screen” to install Fatigue Guard as an app.</p>
+    </div>
+  </div>
+
+  <div id="permModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="permTitle">
+      <div class="modal-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L8 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-4l-1.5-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </div>
+      <h2 id="permTitle">Enable camera access</h2>
+      <p id="permSummary" class="modal-summary"></p>
+      <ol id="permSteps" class="perm-steps"></ol>
+      <p id="permNote" class="perm-note"></p>
+      <div class="modal-actions">
+        <button id="permRetryBtn" class="btn primary" type="button">Try Camera Again</button>
+        <button id="permCloseBtn" class="btn ghost" type="button">Close</button>
+      </div>
     </div>
   </div>
 

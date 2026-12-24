@@ -53,6 +53,9 @@ const state = {
   lastTimestamp: 0,
   toastTimer: null,
   homeBusy: false,
+  cameraPermissionStatus: null,
+  lastCameraPermission: 'unsupported',
+  inAppBrowser: false,
 };
 
 const els = {
@@ -94,6 +97,16 @@ const els = {
   disclaimerText: $('disclaimerText'),
   installHint: $('installHint'),
   toast: $('toast'),
+  cameraPermNotice: $('cameraPermNotice'),
+  permNoticeText: $('permNoticeText'),
+  permHelpBtn: $('permHelpBtn'),
+  permModal: $('permModal'),
+  permTitle: $('permTitle'),
+  permSummary: $('permSummary'),
+  permSteps: $('permSteps'),
+  permNote: $('permNote'),
+  permRetryBtn: $('permRetryBtn'),
+  permCloseBtn: $('permCloseBtn'),
 };
 
 // ---------------------------------------------------------------------------
@@ -568,12 +581,245 @@ async function stopCameraStream() {
   els.video.srcObject = null;
 }
 
+function isInAppBrowser() {
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Messenger|TikTok|LinkedIn|Snapchat|MicroMessenger/i.test(ua);
+}
+
+function deviceFamily() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    return 'ios';
+  }
+  if (/Android/i.test(ua)) return 'android';
+  return 'desktop';
+}
+
+async function queryCameraPermission() {
+  if (!navigator.permissions?.query) return 'unsupported';
+  try {
+    const status = await navigator.permissions.query({ name: 'camera' });
+    if (!state.cameraPermissionStatus) {
+      state.cameraPermissionStatus = status;
+      status.onchange = () => {
+        state.lastCameraPermission = status.state || 'prompt';
+        updateCameraPermissionUi();
+      };
+    }
+    return status.state || 'prompt';
+  } catch (_) {
+    return 'unsupported';
+  }
+}
+
+function updateCameraPermissionUi() {
+  const notice = els.cameraPermNotice;
+  if (state.mode === 'camera' || state.mode === 'file') {
+    notice.hidden = true;
+    return;
+  }
+  let text = '';
+  if (!window.isSecureContext) {
+    text = 'Camera needs an HTTPS connection to work.';
+  } else if (state.inAppBrowser) {
+    text = 'In-app browser detected — open this page in Chrome or Safari for camera access.';
+  } else if (state.lastCameraPermission === 'denied') {
+    text = 'Camera is blocked in this browser. Enable it to use live mode.';
+  }
+  if (!text) {
+    notice.hidden = true;
+    return;
+  }
+  els.permNoticeText.textContent = text;
+  els.permHelpBtn.hidden = false;
+  notice.hidden = false;
+}
+
+async function initCameraPermissionState() {
+  state.inAppBrowser = isInAppBrowser();
+  state.lastCameraPermission = await queryCameraPermission();
+  updateCameraPermissionUi();
+}
+
+function hidePermissionModal() {
+  els.permModal.hidden = true;
+}
+
+function openPermissionModal(kind) {
+  const fam = deviceFamily();
+  const inApp = state.inAppBrowser;
+  let title = 'Enable camera access';
+  let summary = '';
+  let steps = [];
+  let note = '';
+  let showRetry = true;
+  let retryLabel = 'Try Camera Again';
+
+  if (kind === 'insecure') {
+    title = 'Camera needs a secure connection';
+    summary = 'Your browser only allows the camera on HTTPS pages (or localhost).';
+    steps = [
+      'Open the https:// GitHub Pages link for Fatigue Guard.',
+      'Avoid opening the HTML file directly or over plain http.',
+      'Then tap Start Live Camera again.',
+    ];
+    note = 'On phones, use the deployed GitHub Pages URL.';
+    showRetry = false;
+  } else if (kind === 'unsupported') {
+    title = 'Camera not supported here';
+    summary = 'This browser does not support live camera capture.';
+    steps = [
+      'Open Fatigue Guard in a recent version of Chrome (Android) or Safari (iPhone).',
+      'If you are inside another app\'s browser, use its menu to open in Chrome/Safari.',
+    ];
+    showRetry = false;
+  } else if (kind === 'inapp' || (inApp && kind === 'denied')) {
+    title = 'Open in Chrome or Safari';
+    summary = 'You are viewing Fatigue Guard inside an app\'s built-in browser, which often blocks the camera.';
+    steps = [
+      'Tap the ••• or ⋮ menu at the top right of this screen.',
+      'Choose “Open in Chrome” or “Open in Safari” (or “Open in browser”).',
+      'On the page, tap Start Live Camera and tap Allow when asked.',
+    ];
+    note = 'Links opened from WhatsApp, Instagram, Facebook, Messenger or Gmail can block camera prompts.';
+  } else if (kind === 'denied') {
+    title = 'Camera permission is blocked';
+    summary = 'The browser has blocked camera access for this site. Enable it in the browser settings and try again.';
+    if (fam === 'ios') {
+      steps = [
+        'Open the iPhone Settings app.',
+        'Go to Safari → Camera and choose Allow. (On newer iOS: Settings → Apps → Safari → Camera.)',
+        'Also check Settings → Privacy & Security → Camera and make sure Safari is switched on.',
+        'Return to this page and tap Try Camera Again.',
+      ];
+      note = 'If you added Fatigue Guard to your Home Screen, allow Camera for Safari and for the Fatigue Guard app if listed.';
+    } else if (fam === 'android') {
+      steps = [
+        'Tap the lock / settings icon to the left of the address bar.',
+        'Tap Permissions → Camera → Allow.',
+        'Reload this page (or tap Try Camera Again).',
+      ];
+      note = 'If Chrome itself is blocked: Android Settings → Apps → Chrome → Permissions → Camera → Allow.';
+    } else {
+      steps = [
+        'Click the site controls icon (lock / mixer) to the left of the address bar.',
+        'Set Camera to Allow.',
+        'Click Try Camera Again.',
+      ];
+      note = 'If the page is embedded, open it in a normal browser tab first.';
+    }
+  } else if (kind === 'notfound') {
+    title = 'No camera found';
+    summary = 'The browser could not find an available camera.';
+    steps = [
+      'Check that a camera is connected and not disabled.',
+      'Close other apps that might be using the camera.',
+      'Tap Try Camera Again.',
+    ];
+  } else if (kind === 'inuse') {
+    title = 'Camera is busy';
+    summary = 'Another app or browser tab is currently using the camera.';
+    steps = [
+      'Close other apps or tabs that use the camera.',
+      'Return here and tap Try Camera Again.',
+    ];
+  } else if (kind === 'explain') {
+    title = 'Allow camera access';
+    summary = 'Live mode uses your camera to track exercise form on-device. The browser may ask for permission.';
+    if (fam === 'ios') {
+      steps = [
+        'Tap Continue to Camera.',
+        'When Safari asks “Allow Camera Access”, tap Allow.',
+        'If you blocked it before, check Settings → Safari → Camera.',
+      ];
+    } else if (fam === 'android') {
+      steps = [
+        'Tap Continue to Camera.',
+        'When the browser prompt appears, tap “While using the app” or Allow.',
+        'If blocked, tap the lock icon → Permissions → Camera → Allow.',
+      ];
+    } else {
+      steps = [
+        'Click Continue to Camera.',
+        'Allow camera access in the browser prompt.',
+        'If blocked, use the site controls icon in the address bar to allow Camera.',
+      ];
+    }
+    note = 'Camera permission is required for live analysis. Video-file mode works without camera permission.';
+    retryLabel = 'Continue to Camera';
+  } else {
+    title = 'Could not start the camera';
+    summary = 'The camera did not start. Check browser permissions and that no other app is using it.';
+    steps = [
+      'Check camera permission for this site in your browser settings.',
+      'Close other apps/tabs using the camera, then try again.',
+      'If the problem persists, try Chrome or Safari.',
+    ];
+  }
+
+  els.permTitle.textContent = title;
+  els.permSummary.textContent = summary;
+  els.permSteps.textContent = '';
+  for (const step of steps) {
+    const li = document.createElement('li');
+    li.textContent = step;
+    els.permSteps.appendChild(li);
+  }
+  els.permNote.textContent = note;
+  els.permNote.hidden = !note;
+  els.permRetryBtn.hidden = !showRetry;
+  els.permRetryBtn.textContent = retryLabel;
+  els.permModal.hidden = false;
+}
+
+function handleCameraFailure(err) {
+  const name = err?.name || '';
+  if (!window.isSecureContext) openPermissionModal('insecure');
+  else if (state.inAppBrowser && ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(name)) openPermissionModal('inapp');
+  else if (['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(name)) openPermissionModal('denied');
+  else if (['NotFoundError', 'DevicesNotFoundError', 'OverconstrainedError'].includes(name)) openPermissionModal('notfound');
+  else if (['NotReadableError', 'TrackStartError', 'AbortError'].includes(name)) openPermissionModal('inuse');
+  else openPermissionModal('generic');
+  if (err?.message) console.warn('Camera failure:', name, err.message);
+}
+
 async function startCamera() {
   els.startCameraBtn.disabled = true;
+  let stream = null;
+  let activated = false;
   try {
     ensureAudio();
-    await ensurePoseLandmarker();
-    let stream = null;
+    hidePermissionModal();
+
+    if (!window.isSecureContext) {
+      updateCameraPermissionUi();
+      openPermissionModal('insecure');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      updateCameraPermissionUi();
+      openPermissionModal('unsupported');
+      return;
+    }
+
+    const perm = await queryCameraPermission();
+    state.lastCameraPermission = perm;
+    if (perm === 'denied') {
+      updateCameraPermissionUi();
+      openPermissionModal(state.inAppBrowser ? 'inapp' : 'denied');
+      return;
+    }
+
+    // IMPORTANT: call getUserMedia first, directly in the tap handler. On mobile
+    // Safari/Chrome, loading the pose model before this can lose the user-gesture
+    // context and the permission prompt may never appear.
+    showLoading(
+      true,
+      perm === 'prompt' || perm === 'unsupported'
+        ? 'Waiting for camera permission — tap Allow in the browser prompt…'
+        : 'Starting camera…',
+    );
+
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -585,24 +831,31 @@ async function startCamera() {
         },
       });
     } catch (firstError) {
-      // Fall back to default camera if the requested facing mode is missing.
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-      });
+      if (firstError?.name === 'OverconstrainedError') {
+        // Retry without strong constraints on unusual camera hardware.
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      } else {
+        throw firstError;
+      }
     }
+
+    state.lastCameraPermission = 'granted';
     state.mode = 'camera';
     state.stream = stream;
+    activated = true;
     if (state.fileUrl) {
       URL.revokeObjectURL(state.fileUrl);
       state.fileUrl = null;
     }
     els.startScreen.hidden = true;
+    updateCameraPermissionUi();
     els.video.src = '';
     els.video.srcObject = stream;
     els.video.loop = false;
     els.video.muted = true;
     await els.video.play().catch(() => {});
+    setTracking('warn', 'Starting…');
+    updateControlsVisibility();
 
     const settings = stream.getVideoTracks()[0]?.getSettings?.() || {};
     const facing = settings.facingMode || state.facingMode;
@@ -610,6 +863,9 @@ async function startCamera() {
     applyMirror(facing === 'user');
     applyFit('cover');
     els.stageHint.classList.remove('dim');
+
+    showLoading(true, 'Loading on-device pose model…');
+    await ensurePoseLandmarker();
 
     state.analyzer.reset();
     state.analyzer.setExercise(state.exercise);
@@ -628,13 +884,19 @@ async function startCamera() {
     refreshSnapshot(true);
   } catch (err) {
     console.error(err);
-    const msg = err?.name === 'NotAllowedError'
-      ? 'Camera permission was denied. Allow camera access in your browser settings and try again.'
-      : err?.name === 'NotFoundError'
-        ? 'No camera was found on this device.'
-        : `Could not start camera: ${err?.message || err}`;
-    showToast(msg, 4500);
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+    }
+    if (state.stream === stream) state.stream = null;
+    if (activated) {
+      state.mode = 'idle';
+      els.startScreen.hidden = false;
+      updateControlsVisibility();
+      updateCameraPermissionUi();
+    }
+    handleCameraFailure(err);
   } finally {
+    showLoading(false);
     els.startCameraBtn.disabled = false;
   }
 }
@@ -835,6 +1097,7 @@ function exitToHome() {
     els.statusMessage.dataset.level = 'idle';
     els.sourceLabel.textContent = 'No source';
     els.sourceLabel.title = '';
+    updateCameraPermissionUi();
   } finally {
     state.homeBusy = false;
   }
@@ -897,6 +1160,30 @@ function wireEvents() {
     exitToHome();
   });
 
+  els.permHelpBtn.addEventListener('click', () => {
+    const kind = state.inAppBrowser
+      ? 'inapp'
+      : !window.isSecureContext
+        ? 'insecure'
+        : state.lastCameraPermission === 'denied'
+          ? 'denied'
+          : 'explain';
+    openPermissionModal(kind);
+  });
+
+  els.permRetryBtn.addEventListener('click', () => {
+    hidePermissionModal();
+    startCamera();
+  });
+
+  els.permCloseBtn.addEventListener('click', () => {
+    hidePermissionModal();
+  });
+
+  els.permModal.addEventListener('click', (event) => {
+    if (event.target === els.permModal) hidePermissionModal();
+  });
+
   els.video.addEventListener('ended', () => {
     if (state.mode === 'file') {
       updatePlayPauseLabel();
@@ -932,6 +1219,7 @@ function init() {
   updateExerciseUi();
   updateControlsVisibility();
   wireEvents();
+  initCameraPermissionState();
   resetSetUi();
   if (!window.matchMedia('(display-mode: standalone)').matches) {
     els.installHint.hidden = false;

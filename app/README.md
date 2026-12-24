@@ -73,6 +73,18 @@ python3 -m http.server 8080
   phone use the deployed HTTPS GitHub Pages URL (or another HTTPS tunnel).
 - **Video file** mode works on localhost too.
 
+### Camera permission handling
+
+- The app requests `getUserMedia` immediately on the **Start Live Camera** tap (before
+  loading the pose model) so mobile browsers keep the user gesture and show the permission
+  prompt.
+- It queries the browser Permissions API where supported, shows a notice when camera access
+  is blocked, and opens a guided helper with browser-specific steps (Android Chrome, iOS
+  Safari, desktop) plus a **Try Camera Again** button.
+- It detects in-app browsers (WhatsApp/Instagram/Facebook/etc.) and tells the user to open
+  the page in Chrome or Safari, since those webviews often block camera prompts.
+- Missing/insecure context, no-camera and camera-busy errors each get their own guidance.
+
 ## Deploy (GitHub Pages)
 
 A workflow is included at `.github/workflows/pages.yml` that publishes the `app/` folder.
